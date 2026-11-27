@@ -25,7 +25,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 FIELDS = [
-    "job_id", "partition", "Account", "pipeline_step", "sra_id", "nodes", "cores",
+    "job_id", "partition", "pipeline_step", "sra_id", "nodes", "cores",
     "decl_mem[B]", "Max._node_mem.", "mem_usage[%]", "efficiency[%]", "cpu_used[s]",
     "billing[CPUh]", "wall_used[s]", "wall_req[s]", "In_queue", "Exit", "State", "end_time",
 ]
@@ -80,16 +80,24 @@ def to_unix_time(value):
 
 
 def split_name(name):
-    """'nf-FASTP_QC_(fastp__ERR866589)' -> ('FASTP_QC', 'ERR866589')."""
+    """'nf-FASTP_QC_(fastp__ERR866589)' -> ('FASTP_QC', 'ERR866589').
+
+    sra_id stays empty if a Nextflow name has no closing ')', because
+    hpc-jobs-history cut it short, or if the name holds no run accession or
+    more than one (a Bakta batch).
+    """
     step_match = re.match(r"nf-(.+?)_\(", name)
-    sra_match = re.search(r"([A-Z]{3}\d+)\)?$", name)
     if step_match:
         step = step_match.group(1)
     elif name.startswith("nf-"):
         step = name[len("nf-"):]
     else:
         step = name
-    return step, sra_match.group(1) if sra_match else ""
+    if step_match:
+        label = re.search(r"\((.*)\)$", name)
+        name = label.group(1) if label else ""
+    accessions = re.findall(r"[SED]RR\d+", name)
+    return step, accessions[0] if len(accessions) == 1 else ""
 
 
 def to_row(job):
@@ -103,7 +111,7 @@ def to_row(job):
     else:
         cpu_used = ""
     return [
-        job["ID"], job["Partition"], job["Account"], step, sra_id, job["Nodes"], job["Cores"],
+        job["ID"], job["Partition"], step, sra_id, job["Nodes"], job["Cores"],
         to_bytes(job["Decl._mem"]), job["Max._node_mem."], to_percent(job["Mem._%_usage"]),
         to_percent(job["Eff."]), cpu_used, to_cpuh(job.get("Billing", "")), wall_used,
         to_seconds(job["Wall._Req."]), job["In_queue"], job["Exit"], job["State"],
@@ -144,10 +152,18 @@ def fetch_day(command, start, end):
             row = to_row(job)
         except KeyError as error:
             sys.exit(f"hpc-jobs-history has no column {error}. Its header: {list(job)}")
-        buffer = io.StringIO()
-        csv.writer(buffer, lineterminator="\n").writerow(row)
-        lines[row[0]] = buffer.getvalue()
+        lines[row[0]] = to_line(row)
     return lines, bad_lines
+
+
+def to_line(row):
+    buffer = io.StringIO()
+    csv.writer(buffer, lineterminator="\n").writerow(row)
+    return buffer.getvalue()
+
+
+def job_order(job_id):
+    return (0, int(job_id), "") if job_id.isdigit() else (1, 0, job_id)
 
 
 def newest_end_time(path):
@@ -165,19 +181,18 @@ def newest_end_time(path):
 
 
 def write_csv(path, new_lines):
-    """Old rows of jobs that are not in new_lines, then new_lines. Atomic."""
+    """Old rows of jobs that are not in new_lines, and new_lines, sorted by job_id. Atomic."""
+    lines = {}
+    if os.path.exists(path):
+        with open(path, newline="") as f:
+            reader = csv.reader(f)
+            next(reader)
+            lines = {row[0]: to_line(row) for row in reader}
+    lines.update(new_lines)
     temporary = path + ".tmp"
     with open(temporary, "w", newline="") as out:
         out.write(",".join(FIELDS) + "\n")
-        if os.path.exists(path):
-            with open(path, newline="") as f:
-                reader = csv.reader(f)
-                next(reader)
-                writer = csv.writer(out, lineterminator="\n")
-                for row in reader:
-                    if row[0] not in new_lines:
-                        writer.writerow(row)
-        out.writelines(new_lines.values())
+        out.writelines(lines[job_id] for job_id in sorted(lines, key=job_order))
     os.replace(temporary, path)
 
 

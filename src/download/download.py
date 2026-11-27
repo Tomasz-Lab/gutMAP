@@ -224,7 +224,8 @@ def fetch_runinfo(args):
             rows, batch_errors = fetch_batch(batch, credentials, pacer)
         except (RuntimeError, ValueError) as error:
             raise SystemExit(f"runinfo stopped after {start} samples: {error}. Run it again to continue.")
-        new_rows = [row for row in rows if row[0] in batch and row[0] not in returned]
+        # efetch can return the same run more than once in one answer
+        new_rows = list({row[0]: row for row in rows if row[0] in batch and row[0] not in returned}.values())
         is_new = not os.path.exists(path)
         with open(path, "a", newline="") as f:
             writer = csv.writer(f)
