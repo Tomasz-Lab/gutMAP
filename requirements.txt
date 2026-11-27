@@ -1,0 +1,8 @@
+# utils/collect_hjh.py --parquet
+pandas>=2.0
+pyarrow>=12.0
+
+# utils/dashboard/
+numpy
+plotly
+streamlit

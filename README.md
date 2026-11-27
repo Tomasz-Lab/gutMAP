@@ -27,7 +27,7 @@ IDs (CSV)
 - Each batch is a new Nextflow run without `-resume`, so a step can delete the reads of the step before it. `<staging-dir>/samples.tsv` records the state of each sample.
 - If a batch stops, the next run finishes it. The samples that did not end go into a later batch.
 - **Promote** is a manual step. It moves the results of the accepted samples to the valid dir, and their logs to the logs dir.
-- **Job history** (`utils/collect_hjh.py`): it collects the Slurm jobs and their billing from `hpc-jobs-history`.
+- **Job history** (`utils/collect_hjh.py`): it collects the Slurm jobs and their billing from `hpc-jobs-history`. With `--parquet`, it also writes them as Parquet with zstd. `--convert-only` does only that step, for example on a machine without `hpc-jobs-history`.
 - Downloads and batches do not run at the same time. The `Makefile` runs all commands with the settings of `config.mk`. `make help` lists the targets.
 - The READMEs in `src/download/` and `src/batches/` give the `make` steps in order.
 
@@ -63,7 +63,7 @@ IDs (CSV)
 - Nextflow 25.10.2, from `module load Nextflow/25.10.2`.
 - Conda. Nextflow makes the environment of each step from bioconda, in the cache dir of `nextflow.config`.
 - A conda env with kingfisher 0.5.0 and sra-tools 3.4.1 for the downloads. `config.mk` gives its path as `KF_ENV`.
-- Python 3.7 or later, standard library only, for `download.py`, `batches.py` and `collect_hjh.py`.
+- Python 3.7 or later, standard library only, for `download.py`, `batches.py` and `collect_hjh.py`. `collect_hjh.py --parquet` and `utils/dashboard/` also need the packages in `requirements.txt` (`pip install -r requirements.txt`).
 - The databases, with their paths in `nextflow.config`:
 
   | Database | Used by |

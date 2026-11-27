@@ -11,8 +11,14 @@ to continue.
 
     python3 collect_hjh.py --out hpc-jobs-history.csv --start 2026-03-01
     python3 collect_hjh.py --out hpc-jobs-history.csv
+    python3 collect_hjh.py --out hpc-jobs-history.csv --parquet jobs.parquet
+    python3 collect_hjh.py --out hpc-jobs-history.csv --parquet jobs.parquet --convert-only
 
-Python 3.7 or later, standard library only.
+--parquet also writes the CSV as Parquet with zstd, with a type for each
+column. --convert-only skips hpc-jobs-history, for a machine without it.
+
+Python 3.7 or later, standard library only. --parquet needs pandas 2.0 or later
+and pyarrow.
 """
 
 import argparse
@@ -196,12 +202,34 @@ def write_csv(path, new_lines):
     os.replace(temporary, path)
 
 
+def write_parquet(csv_path, parquet_path):
+    """The CSV -> Parquet with zstd. An empty field becomes null. Atomic."""
+    try:
+        import pandas as pd
+        table = pd.read_csv(csv_path, keep_default_na=False, na_values=[""], low_memory=False,
+                            dtype_backend="numpy_nullable")
+        temporary = parquet_path + ".tmp"
+        table.to_parquet(temporary, compression="zstd", compression_level=9, index=False)
+    except ImportError as error:
+        sys.exit(f"--parquet needs pandas and pyarrow: {error}")
+    os.replace(temporary, parquet_path)
+    print(f"{len(table)} jobs -> {parquet_path}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", required=True, help="the CSV to update")
     parser.add_argument("--start", help="YYYY-MM-DD, used only when the CSV has no rows")
+    parser.add_argument("--parquet", help="also write the CSV to this Parquet file")
+    parser.add_argument("--convert-only", action="store_true", help="only write --parquet from --out")
     parser.add_argument("--command", default="hpc-jobs-history", help="for tests with a stub")
     args = parser.parse_args()
+
+    if args.convert_only:
+        if not args.parquet:
+            sys.exit("--convert-only needs --parquet")
+        write_parquet(args.out, args.parquet)
+        return
 
     newest = newest_end_time(args.out)
     if newest:
@@ -227,6 +255,8 @@ def main():
 
     write_csv(args.out, new_lines)
     print(f"{len(new_lines)} jobs from {args.command} -> {args.out}")
+    if args.parquet:
+        write_parquet(args.out, args.parquet)
     if failed:
         sys.exit(f"{args.command} failed for {day}. Run the script again to continue.")
 
