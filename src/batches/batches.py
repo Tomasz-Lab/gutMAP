@@ -88,7 +88,7 @@ LOG_STEPS = {"02_fastp_qc", "03_non_human_reads"}
 SAMPLE_COLUMNS = ["sra_id", "state", "batch", "batches", "gate", "sylph_bytes", "contigs_bytes", "reason"]
 STEPS = [
     "CHECK_AND_CONVERT_READS", "FASTP_QC", "REMOVE_HUMAN_READS", "MEGAHIT_ASSEMBLY", "SYLPH_TAXONOMY",
-    "BAKTA_ANNOTATION", "CREATE_CATALOG_AND_INDEX", "ALIGN_AND_QUANTIFY_READS", "CALCULATE_TPM_AND_ANNOTATE",
+    "BAKTA_BATCH", "CREATE_CATALOG_AND_INDEX", "ALIGN_AND_QUANTIFY_READS", "CALCULATE_TPM_AND_ANNOTATE",
     "MAP_FOR_BINNING", "METABAT2_BINNING", "CHECKM_QA", "FILTER_AND_ANNOTATE",
 ]
 OK_STATUS = {"COMPLETED", "CACHED"}
@@ -300,11 +300,13 @@ def status(args):
 # --- results of a batch ---
 
 def read_trace(batch_dir):
-    """Return {sra_id: {process: last trace row}} from all runs of the batch."""
+    """Return {sra_id: {process: last trace row}} from all runs of the batch. A BAKTA_BATCH row holds
+    the ids of all its samples in its tag, and counts for each of them."""
     steps = defaultdict(dict)
     for path in sorted(glob.glob(os.path.join(batch_dir, "pipeline_info", "*", "execution_trace.tsv"))):
         for row in read_csv(path, delimiter="\t"):
-            steps[row["tag"]][row["process"]] = row
+            for sra_id in RUN_ACCESSION.findall(row["tag"]):
+                steps[sra_id][row["process"]] = row
     return steps
 
 
@@ -568,7 +570,7 @@ def parse_args():
     budget = argparse.ArgumentParser(add_help=False)
     budget.add_argument("--disk-budget", type=parse_size, required=True, help="for example 20T (T = 10^12 bytes)")
     budget.add_argument("--runinfo", help="default: <input-dir>.download/runinfo.csv")
-    budget.add_argument("--reserve-factor", type=float, default=4.5, help="reserve / FASTQ size from runinfo")
+    budget.add_argument("--reserve-factor", type=float, default=10.0, help="reserve / FASTQ size from runinfo")
     budget.add_argument("--input-factor", type=float, default=36.0,
                         help="reserve / size of the input dir, when runinfo has no bases")
 

@@ -1,16 +1,16 @@
 # Settings of the Makefile. Set the values before the first run.
 # Relative paths start at the launch dir. NCBI_API_KEY and NCBI_EMAIL come only from the environment.
 
-IDS            = data/samples.csv
-INPUT_DIR      = /path/to/input_mg/input_dataset
-STAGING_DIR    = /path/to/output_mg/staging
-VALID_DIR      = /path/to/output_mg/gutmap/valid
-VALID_LOGS_DIR = /path/to/output_mg/gutmap/valid-logs
-DISK_BUDGET    = 20T
+IDS            = /net/storage/pr3/plgrid/plggsonstrain/input_mg/combined_SRR_Acc_List.csv
+INPUT_DIR      = /net/storage/pr3/plgrid/plggsonstrain/input_mg/input_dataset
+STAGING_DIR    = /net/storage/pr3/plgrid/plggsonstrain/output_mg/staging
+VALID_DIR      = /net/storage/pr3/plgrid/plggsonstrain/output_mg/gutmap/valid
+VALID_LOGS_DIR = /net/storage/pr3/plgrid/plggsonstrain/output_mg/gutmap/valid-logs
+DISK_BUDGET    = 35T
 KF_ENV         = /path/to/conda/env-with-kingfisher
 
 # Slurm account and partition. Leave them empty to use SBATCH_ACCOUNT and SBATCH_PARTITION.
-ACCOUNT        =
+ACCOUNT        = plgsonstrain-cpu
 PARTITION      =
 
 JOB_LOG_DIR    = logs

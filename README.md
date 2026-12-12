@@ -33,7 +33,7 @@ IDs (CSV)
 
 ## Pipeline
 
-`src/pipeline/mtg_pipeline.nf` runs these steps for each sample. Three branches start after the shared steps.
+`src/pipeline/mtg_pipeline.nf` is the pipeline of the 100k run (branch `dataset_computed_snapshot`). Only its tags, trace and resume setting differ, for `batches.py`. It runs these steps for each sample. Three branches start after the shared steps.
 
 | Part | Process | Tool | Result in the valid dir |
 |---|---|---|---|
@@ -42,24 +42,24 @@ IDs (CSV)
 | | `REMOVE_HUMAN_READS` | bowtie2 against hg38 | – |
 | | `MEGAHIT_ASSEMBLY` | MEGAHIT, contigs of 1,500 bp or more | `04_shared_assembly/` |
 | Branch 1: taxonomy | `SYLPH_TAXONOMY` | sylph with GTDB r226, on the non-human reads | `branch_1/01_taxonomy/` |
-| Branch 2: genes | `BAKTA_ANNOTATION` | Bakta 1.12.2 | `branch_2/01_annotation/` |
+| Branch 2: genes | `BAKTA_BATCH` | Bakta 1.12.0 on up to 20 samples per job, with the DB copied to MEMFS | `branch_2/01_annotation/` |
 | | `CREATE_CATALOG_AND_INDEX` | cd-hit-est at 100 % identity, bwa-mem2 index | `branch_2/02_gene_catalog/` |
 | | `ALIGN_AND_QUANTIFY_READS` | bwa-mem2, samtools idxstats | `branch_2/03_gene_quantification/` |
-| | `CALCULATE_TPM_AND_ANNOTATE` | `bin/tpm_annotate.py` | `branch_2/04_tpm_and_annotate/` |
+| | `CALCULATE_TPM_AND_ANNOTATE` | a Python script in the process | `branch_2/04_tpm_and_annotate/` |
 | Branch 3: genomes | `MAP_FOR_BINNING` | bowtie2 against the contigs, samtools | – |
 | | `METABAT2_BINNING` | MetaBAT2 | – |
 | | `CHECKM_QA` | CheckM2 | `branch_3/03_checkm_qa/` |
-| | `FILTER_AND_ANNOTATE` | `bin/filter_bins.py`, GTDB-Tk `classify_wf` (bac120) | `branch_3/04_filter_and_annotate/` |
+| | `FILTER_AND_ANNOTATE` | a Python script in the process, GTDB-Tk 2.6.1 `classify_wf` (bac120) | `branch_3/04_filter_and_annotate/` |
 
 - **Acceptance:** a sample is accepted when its sylph profile is larger than 218 B (more than the header) and its contigs file is not empty.
 - **Empty input:** a sample with no non-human reads, no contigs or no bins ends that branch without a failure.
 - **High-quality bins:** completeness 90 % or more and contamination 5 % or less, from CheckM2.
-- **Retry:** a failed task does not run again, with two exceptions. `FILTER_AND_ANNOTATE` runs once more with 140 GB. After an OOM kill (exit 137), `MAP_FOR_BINNING` runs once more with 80 GB.
-- **Slurm:** `nextflow.config` sets the account and the partitions `plgrid` and `plgrid-bigmem`. Each task is one Slurm job.
+- **Retry:** a failed task does not run again, with one exception. `FILTER_AND_ANNOTATE` runs once more with 140 GB.
+- **Slurm:** `nextflow.config` and the processes set the accounts and the partitions `plgrid` and `plgrid-bigmem` (Sylph, Bakta, CheckM2, GTDB-Tk), with `-C memfs`. Each task is one Slurm job.
 
 ## Requirements
 
-- Helios, with a Slurm account that can use the partitions `plgrid` and `plgrid-bigmem`.
+- Helios, with a Slurm account that can use the partitions `plgrid` and `plgrid-bigmem` and nodes with the `memfs` feature.
 - Nextflow 25.10.2, from `module load Nextflow/25.10.2`.
 - Conda. Nextflow makes the environment of each step from bioconda, in the cache dir of `nextflow.config`.
 - A conda env with kingfisher 0.5.0 and sra-tools 3.4.1 for the downloads. `config.mk` gives its path as `KF_ENV`.
@@ -70,7 +70,7 @@ IDs (CSV)
   |---|---|
   | hg38 bowtie2 index | `REMOVE_HUMAN_READS` |
   | sylph GTDB r226 (`gtdb-r226-c200-dbv1.syldb`) | `SYLPH_TAXONOMY` |
-  | Bakta DB v6 | `BAKTA_ANNOTATION` |
+  | Bakta DB v6 | `BAKTA_BATCH` |
   | CheckM2 DB (`uniref100.KO.1.dmnd`) | `CHECKM_QA` |
   | GTDB-Tk release 226 | `FILTER_AND_ANNOTATE` |
 
