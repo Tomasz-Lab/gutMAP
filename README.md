@@ -33,7 +33,7 @@ IDs (CSV)
 
 ## Pipeline
 
-`src/pipeline/mtg_pipeline.nf` is the pipeline of the 100k run (branch `dataset_computed_snapshot`). Only its tags, trace and resume setting differ, for `batches.py`. It runs these steps for each sample. Three branches start after the shared steps.
+`src/pipeline/mtg_pipeline.nf` is the pipeline of the 100k run (branch `dataset_computed_snapshot`). Only its tags, trace and resume setting differ, for `batches.py`. Its conda strings are those that ran, before `e48a0b6` pinned them, so Nextflow reuses the conda envs of the 100k run. It runs these steps for each sample. Three branches start after the shared steps.
 
 | Part | Process | Tool | Result in the valid dir |
 |---|---|---|---|
