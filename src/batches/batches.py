@@ -458,11 +458,17 @@ def run(args):
         print_batch(name, batch, args.disk_budget)
         write_not_planned(args.staging_dir, states, reserve)
 
-        # Not subprocess.run: on Ctrl-C it kills nextflow before nextflow can cancel its tasks.
-        returncode = subprocess.Popen([
+        # Ctrl-C reaches Nextflow too. Wait until it cancels its tasks: subprocess.run would kill it first,
+        # and the next run could overlap the tasks.
+        nextflow = subprocess.Popen([
             args.nextflow, "-log", os.path.join(batch_dir, "nextflow.log"), "run", args.pipeline,
             "--input", batch_csv, "--indir", args.input_dir, "--outdir", batch_dir,
-            "--limit", str(len(batch)), "-ansi-log", "false"]).wait()
+            "--limit", str(len(batch)), "-ansi-log", "false"])
+        try:
+            returncode = nextflow.wait()
+        except KeyboardInterrupt:
+            nextflow.wait()
+            raise SystemExit(f"{name}: stopped. The next run finishes this batch first.")
         if not read_trace(batch_dir):
             write_table(args.staging_dir, table)
             raise SystemExit(f"{name}: nextflow exited with {returncode} before any task ended. "

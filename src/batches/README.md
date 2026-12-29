@@ -5,7 +5,6 @@
 ## Files
 
 - `batches.py`: the commands `plan`, `run`, `status`, `sample` and `promote`. For the options, run `python3 batches.py <command> --help`.
-- `batches.sbatch`: the Slurm job for `run`. Nextflow runs in this job and submits the tasks.
 
 ## Data flow
 
@@ -68,13 +67,16 @@ Downloads must not run at the same time as a batch, because the budget does not 
 The `Makefile` at the repo root runs these commands with the settings of `config.mk`. Run `make` from the repo root:
 
 1. Set `STAGING_DIR`, `IDS`, `INPUT_DIR`, `DISK_BUDGET`, `VALID_DIR`, `VALID_LOGS_DIR`, `ACCOUNT` and `PARTITION` in `config.mk`.
-2. When the download and validate jobs end, show the next batch, submit the batches job and show the sample states:
+2. When the download and validate jobs end, show the next batch. Then start the batches in tmux on a login node. On Helios, a Slurm job cannot submit jobs, so Nextflow must run on the login node:
 
    ```
    make plan
+   tmux new -s gutmap
+   module load Nextflow/25.10.2
    make run
-   make status
    ```
+
+   Detach with Ctrl-b d. To attach again, log in to the same login node and run `tmux attach -t gutmap`. Note the node, because each login node has its own tmux sessions. In another shell, `make status` shows the sample states.
 
 3. Promote the accepted samples. With `dryrun=1`, `promote` only shows the counts:
 
@@ -83,9 +85,9 @@ The `Makefile` at the repo root runs these commands with the settings of `config
    make promote
    ```
 
-- `make stop` stops the batches job. The next `make run` finishes the batch that ran, then continues. `make run N_BATCHES=0` only finishes that batch, for example before `make promote`.
-- `make sample SAMPLE=SRR123` shows the state of one sample and of each of its steps. `make queue` shows your Slurm jobs.
-- `make run` stops if a download or validate job is in the queue. Downloads and batches must not run at the same time.
+- Ctrl-C in the tmux window stops the run. The next `make run` finishes the batch that ran, then continues. `make run N_BATCHES=0` only finishes that batch, for example before `make promote`.
+- `make sample SAMPLE=SRR123` shows the state of one sample and of each of its steps.
+- `make run` stops if a download or validate job is in the queue. Do not start `make download` while a run is active. Downloads and batches must not run at the same time.
 - `make help` lists all targets. A setting on the command line replaces the one in `config.mk`, for example `make run N_BATCHES=1`.
 
 Without `make`, run the commands from the launch dir, the dir that holds `src/` and the launch-dir `nextflow.config`.
@@ -97,13 +99,14 @@ Without `make`, run the commands from the launch dir, the dir that holds `src/` 
    python3 src/batches/batches.py plan --staging-dir S --ids IDS.csv --input-dir INPUT_DIR --disk-budget 20T
    ```
 
-3. Submit the batches:
+3. Run the batches in tmux on a login node:
 
    ```
-   sbatch -A ACCOUNT -p PARTITION src/batches/batches.sbatch --staging-dir S --ids IDS.csv --input-dir INPUT_DIR --disk-budget 20T
+   module load Nextflow/25.10.2
+   python3 src/batches/batches.py run --staging-dir S --ids IDS.csv --input-dir INPUT_DIR --disk-budget 20T
    ```
 
-   The job runs batches until no sample is `eligible`. With `--n-batches N`, it stops after N batches.
+   It runs batches until no sample is `eligible`. With `--n-batches N`, it stops after N batches.
 4. Monitor the samples:
 
    ```
@@ -122,12 +125,12 @@ Without `make`, run the commands from the launch dir, the dir that holds `src/` 
 
 ## Stop and continue
 
-- To stop the job, send `scancel JOBID` (`make stop`). Slurm stops `batches.py` and Nextflow, and Nextflow cancels its tasks. The time limit and a node failure stop the job in the same way. The samples of the batch stay `running`.
+- To stop the run, press Ctrl-C in its tmux window. Nextflow cancels its tasks, and `batches.py` waits until Nextflow ends. A restart of the login node or the end of the tmux session stops the run too. The samples of the batch stay `running`.
 - The next `run` finishes that batch first. The samples that did not end get `stopped`, and a later batch runs them again. `run --n-batches 0` only finishes the batch.
 - Each batch is a new Nextflow run without `-resume`. After each batch, `run` removes the work dir of that run with `nextflow clean -f <session id>`. The session id comes from `<batch>/nextflow.log`.
-- Only one `run` or `promote` at a time can use a staging dir. The `singleton` dependency of `batches.sbatch` stops a second job until the first ends. `promote` stops if a sample is `running`.
+- Only one `run` or `promote` at a time can use a staging dir. Do not start a second run while one is active. `promote` stops if a sample is `running`.
 
 ## Requirements
 
 - Python 3.7 or later, standard library only.
-- Nextflow 25.10.2 (`module load Nextflow/25.10.2` in `batches.sbatch`).
+- Nextflow 25.10.2 (`module load Nextflow/25.10.2` before `make run`). `make run` sets `NXF_OPTS` to `-Xms1g -Xmx4g` if it is empty, to keep the memory of Nextflow small on the login node.

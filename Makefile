@@ -19,7 +19,7 @@ export KF_ENV
 need = $(foreach v,$(1),$(if $($(v)),,$(error $(v) is not set. Set it in $(CONFIG) or on the command line)))
 no_job = jobs=$$(squeue -h -u $(ME) -n $(1)); if [ -n "$$jobs" ]; then echo "A $(1) job is in the queue. $(2)" >&2; exit 1; fi
 
-.PHONY: help runinfo download-plan download validate download-status plan run stop status sample promote queue collect-hjh
+.PHONY: help runinfo download-plan download validate download-status plan run status sample promote collect-hjh
 
 help: ## list the targets
 	@grep -hE '^[a-z-]+:.*## ' $(firstword $(MAKEFILE_LIST)) | sed -E 's/:.*## /\t/' | expand -t 18
@@ -34,7 +34,6 @@ download-plan: ## show which samples the download job will get
 
 download: ## submit the download job and the validate job after it
 	@$(call need,IDS INPUT_DIR KF_ENV)
-	@$(call no_job,gutmap-batches,Downloads and batches must not run at the same time.)
 	mkdir -p $(LOG_DIR)
 	cd src/download && J=$$($(SBATCH) download.sbatch $(DOWNLOAD_ARGS) $(if $(METHODS),--methods $(METHODS))) \
 	    && echo "download job $$J" \
@@ -54,16 +53,13 @@ plan: ## show the next batch
 	@$(call need,STAGING_DIR IDS INPUT_DIR DISK_BUDGET)
 	python3 src/batches/batches.py plan $(BATCH_ARGS) --disk-budget $(DISK_BUDGET)
 
-run: ## submit the batches job (N_BATCHES=n to stop after n batches)
+run: ## run the batches in this shell, in tmux on a login node (N_BATCHES=n to stop after n batches; Ctrl-C stops)
 	@$(call need,STAGING_DIR IDS INPUT_DIR DISK_BUDGET)
 	@$(call no_job,gutmap-download,Downloads and batches must not run at the same time.)
 	@$(call no_job,gutmap-validate,Downloads and batches must not run at the same time.)
-	mkdir -p $(LOG_DIR)
-	J=$$($(SBATCH) src/batches/batches.sbatch $(BATCH_ARGS) --disk-budget $(DISK_BUDGET) $(if $(N_BATCHES),--n-batches $(N_BATCHES))) \
-	    && echo "batches job $$J"
-
-stop: ## stop the batches job; the next run finishes its batch
-	scancel --name=gutmap-batches --user=$(ME)
+	@command -v nextflow >/dev/null || { echo "nextflow is not on PATH. Run: module load Nextflow/25.10.2" >&2; exit 1; }
+	NXF_OPTS="$${NXF_OPTS:--Xms1g -Xmx4g}" python3 src/batches/batches.py run $(BATCH_ARGS) --disk-budget $(DISK_BUDGET) \
+	    $(if $(N_BATCHES),--n-batches $(N_BATCHES))
 
 status: ## sample states and the result of each batch
 	@$(call need,STAGING_DIR IDS INPUT_DIR DISK_BUDGET)
@@ -77,9 +73,6 @@ promote: ## move the accepted samples (dryrun=1 to only show the counts)
 	@$(call need,STAGING_DIR VALID_DIR VALID_LOGS_DIR)
 	python3 src/batches/batches.py promote --staging-dir $(abspath $(STAGING_DIR)) --valid-dir $(abspath $(VALID_DIR)) \
 	    --logs-dir $(abspath $(VALID_LOGS_DIR)) $(if $(dryrun),--dry-run)
-
-queue: ## the Slurm jobs of this user
-	squeue -u $(ME) -o "%.10i %.32j %.8T %.10M %R"
 
 collect-hjh: ## add the Slurm job history with billing to HJH_CSV
 	@$(call need,HJH_CSV)

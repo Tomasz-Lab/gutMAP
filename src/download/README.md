@@ -55,7 +55,7 @@ The `Makefile` at the repo root runs these commands with the settings of `config
    make download-status
    ```
 
-- `make download` stops if a batches job is in the queue. Downloads and batches must not run at the same time.
+- Do not start `make download` while a batches run is active. Downloads and batches must not run at the same time.
 - `make validate` submits only the validate job.
 - `make help` lists all targets. A setting on the command line replaces the one in `config.mk`, for example `make download METHODS=ena-ftp:4`.
 
