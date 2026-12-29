@@ -463,7 +463,7 @@ def run(args):
         nextflow = subprocess.Popen([
             args.nextflow, "-log", os.path.join(batch_dir, "nextflow.log"), "run", args.pipeline,
             "--input", batch_csv, "--indir", args.input_dir, "--outdir", batch_dir,
-            "--limit", str(len(batch)), "-ansi-log", "false"])
+            "--limit", str(len(batch))])
         try:
             returncode = nextflow.wait()
         except KeyboardInterrupt:
